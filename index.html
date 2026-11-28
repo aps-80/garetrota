@@ -600,7 +600,7 @@ html.iphone .kv dd{overflow-wrap:anywhere}
 /* ================= DATI ================= */
 // versione del programma (maggiore.minore.correzione), si vede in Archivio e regolamento.
 // Deve essere uguale a VERSIONE in sw.js ("garetrota-" + questo numero).
-const VERSIONE_APP = '1.9.1';
+const VERSIONE_APP = '1.10.0';
 const LS_KEY = 'gareTrota.dati.v1';
 // tablet (schermo da toccare): in pesatura si apre la tastiera con i numeri
 const TABLET = matchMedia('(pointer:coarse)').matches;
@@ -1501,6 +1501,7 @@ function viewGara(){
     <dt>Quote e prezzi</dt><dd>${(()=>{ const t = tariffe(g); return `gara ${t.quotaGaraAdulto===t.quotaGaraPierino ? fmtEuro(t.quotaGaraAdulto)+' (adulti e pierini)' : 'adulti '+fmtEuro(t.quotaGaraAdulto)+', pierini '+fmtEuro(t.quotaGaraPierino)} · quota sociale adulti ${fmtEuro(t.quotaSocioAdulto)}, pierini ${fmtEuro(t.quotaSocioPierino)} · lago ${fmtDec2(t.prezzoKg)} €/kg`; })()}
       ${g.tariffe?' <span class="badge" title="La gara è iniziata: questi valori non cambiano più se modifichi le impostazioni">valori bloccati</span>':''}</dd>
     <dt>Partecipanti</dt><dd>${r.concorrenti} · incassati <b>${fmtEuro(r.incassato)}</b>${r.nonPagati?` · <span class="badge warn">non hanno pagato: ${esc(g.iscritti.filter(e=>partecipa(e)&&!e.pagato).sort(byBorsa).map(e=>e.borsa+' '+entryName(e)).join(', '))}</span>`:''}</dd>
+    <dt>Iscritti alla società</dt><dd>${(c => c.iscrizioni ? `<b>${c.iscrizioni}</b> in questa gara (adulti ${c.pSoci.adulti.n}, pierini ${c.pSoci.pierini.n}) · incasso quote sociali <b>${fmtEuro(c.qSoci)}</b>` : '<span class="muted">nessuna quota sociale incassata in questa gara</span>')(contiGara(g))}</dd>
     ${g.note?`<dt>Note</dt><dd>${esc(g.note)}</dd>`:''}</dl></div>
   ${g.iscritti.some(e=>e.pesato)?`<div class="card"><div class="toolbar"><h3 style="margin:0 8px 4px 0">Riepilogo pescato e costo lago</h3></div>${htmlRiepilogo(g)}
     <p style="margin:10px 0 0">Costo trote da pagare al lago: <b>€ ${fmtDec2(costoTrote(g))}</b> ${g.costoPattuito!=null?`<span class="badge ok">pattuito</span> <span class="muted small">(calcolato € ${fmtDec2(r.costo)})</span>`:'<span class="muted small">(calcolato)</span>'}
@@ -1605,6 +1606,21 @@ function impostaPagato(g, e, v){
     (e.quotaSocioPagata||[]).forEach(x=>{ const s = socio(x.id); if(s && +s.quotaAnno===anno) s.quotaAnno = x.prev; });
     e.quotaSocioPagata = [];
   }
+}
+// foglio pagamenti, casella "Quota sociale": tutti quelli della borsa sono in regola con l'iscrizione dell'anno (qui o prima)
+function quotaSocialeOk(g, e){ const anno = annoGara(g); return membri(e).every(s=>quotaPagata(s, anno)); }
+// come setSoloQuota, senza avvisi né ridisegno (per la lettura da foto); risponde false se non c'era niente da pagare
+function impostaSoloQuota(g, e, v){
+  const anno = annoGara(g);
+  if(v){
+    e.soloQuota = true; e.quotaSocioPagata = e.quotaSocioPagata || [];
+    membri(e).forEach(s=>{ if(!quotaPagata(s, anno)){ e.quotaSocioPagata.push({id:s.id, prev:s.quotaAnno||''}); s.quotaAnno = anno; } });
+    if(!e.quotaSocioPagata.length){ delete e.soloQuota; return false; }
+  } else {
+    delete e.soloQuota;
+    if(!e.pagato){ (e.quotaSocioPagata||[]).forEach(x=>{ const s = socio(x.id); if(s && +s.quotaAnno===anno) s.quotaAnno = x.prev; }); e.quotaSocioPagata = []; }
+  }
+  return true;
 }
 // "Solo quota": alla gara il socio paga soltanto l'iscrizione alla società, senza fare la gara
 function setSoloQuota(gid, sid, v){
@@ -1840,8 +1856,8 @@ function htmlPagamenti(g, conti){
   const casella = v => `<span class="cbx${v?' si':''}"></span>`;
   const quota = e => { const d = dovuto(g,e); return fmtDec2(d.tot) + (d.soci ? ` <span class="qd">(gara ${fmtNum(d.gara)} + socio ${fmtNum(d.soci)})</span>` : ''); };
   const quoteGara = t.quotaGaraAdulto===t.quotaGaraPierino ? `quota gara € ${fmtNum(t.quotaGaraAdulto)}` : `quota gara adulti € ${fmtNum(t.quotaGaraAdulto)}, pierini € ${fmtNum(t.quotaGaraPierino)}`;
-  return `<div class="giudice pagamenti"><div class="gtit">${esc(titoloFoglio(g))}${isCoppie(g)?'  - GARA A COPPIE':''}</div><table><thead><tr><th style="width:16mm">BORSA</th><th>COGNOME NOME</th><th style="width:48mm">QUOTA €</th><th style="width:22mm">PAGATO</th><th style="width:26mm">HA<br>PARTECIPATO</th></tr></thead><tbody>
-    ${rows.map(e=>`<tr><td class="b">${e.borsa||''}</td><td class="n">${esc(entryName(e).toUpperCase())}${membri(e).some(isPierino)?'&nbsp;&nbsp; P':''}</td><td class="r">${quota(e)}</td><td class="c">${casella(e.pagato)}</td><td class="c">${casella(partecipa(e))}</td></tr>`).join('')}
+  return `<div class="giudice pagamenti"><div class="gtit">${esc(titoloFoglio(g))}${isCoppie(g)?'  - GARA A COPPIE':''}</div><table><thead><tr><th style="width:16mm">BORSA</th><th>COGNOME NOME</th><th style="width:48mm">QUOTA €</th><th style="width:24mm">QUOTA<br>SOCIALE</th><th style="width:24mm">QUOTA<br>GARA</th></tr></thead><tbody>
+    ${rows.map(e=>`<tr><td class="b">${e.borsa||''}</td><td class="n">${esc(entryName(e).toUpperCase())}${membri(e).some(isPierino)?'&nbsp;&nbsp; P':''}</td><td class="r">${quota(e)}</td><td class="c">${casella(quotaSocialeOk(g, e))}</td><td class="c">${casella(e.pagato)}</td></tr>`).join('')}
     ${libere.map(b=>`<tr><td class="b">${b}</td><td></td><td></td><td class="c">${casella(false)}</td><td class="c">${casella(false)}</td></tr>`).join('')}</tbody></table>
     ${tot}<p class="nota">${esc(quoteGara)}. Nuovi soci: in più la quota sociale (adulti € ${fmtNum(t.quotaSocioAdulto)}, pierini € ${fmtNum(t.quotaSocioPierino)}).</p></div>${totali ? '<div style="page-break-before:always"></div>' + htmlTotaliPagamenti(g) : ''}`;
 }
@@ -4177,7 +4193,8 @@ function fotoSequenza(punti){ // i numeri di borsa devono crescere scendendo nel
 function fotoTabellaPrincipale(ar){ return (ar.tables||[]).slice().sort((a,b)=>(b.rowCount||0)-(a.rowCount||0))[0] || null; }
 // colonne: cerca le intestazioni nelle prime righe della tabella
 function fotoColonne(t){
-  const nomi = {borsa:/BORSA/, trote:/TROTE/, peso:/PESO/, nome:/NOME/, quota:/QUOTA/, pagato:/PAGATO/, part:/PARTECIP/}, col = {testate:[]};
+  // foglio pagamenti: dalla 1.10.0 le caselle sono QUOTA SOCIALE (sinistra) e QUOTA GARA (destra); prima PAGATO e HA PARTECIPATO
+  const nomi = {borsa:/BORSA/, trote:/TROTE/, peso:/PESO/, nome:/NOME/, quota:/QUOTA(?! ?(SOCIALE|GARA))/, pagato:/PAGATO/, part:/PARTECIP/, soc:/SOCIALE/, qgara:/QUOTA ?GARA|^GARA$/}, col = {testate:[]};
   t.cells.filter(c=>c.rowIndex<=2).forEach(c=>{ const s = fotoNorm(c.content);
     Object.keys(nomi).forEach(k=>{ if(col[k]===undefined && nomi[k].test(s)){ col[k] = [c.columnIndex, c.columnIndex+(c.columnSpan||1)]; col.testate.push(c); } }); });
   return col;
@@ -4223,7 +4240,9 @@ function fotoGriglia(ar){
     })); });
   Object.values(righe).forEach(r=>['nome','quota','trote','peso'].forEach(k=>{ if(r[k]) r[k].testo = r[k].parole.sort((a,b)=>a.x-b.x).map(x=>x.t).join(' '); }));
   // spunte: la colonna si riconosce dalla posizione
-  if(col.pagato!==undefined){
+  // r.pagato = casella di sinistra, r.part = casella di destra (nel foglio nuovo: quota sociale e quota gara)
+  col.nuovo = col.soc!==undefined && col.pagato===undefined;
+  if(col.pagato!==undefined || col.soc!==undefined){
     const segni = (pagina.selectionMarks||[]).map(m=>{ const p = fotoCentro(m.polygon, giro), a = borsaDi(p.x,p.y); return {m, x:p.x, y:p.y, a}; }).filter(s=>s.a && s.a.d<=1.2);
     const perBorsa = {}; segni.forEach(s=>(perBorsa[s.a.n]=perBorsa[s.a.n]||[]).push(s));
     const sx = [], dx = [];
@@ -4246,7 +4265,7 @@ function fotoQuotaLetta(s){ const m = String(s||'').match(/\d+(?:[.,]\d+)?/); re
 function fotoTipoFoglio(ar){
   const c = fotoNorm(ar.content);
   if(/COGNOME E NOME/.test(c) && /NATO IL|CAP CITTA/.test(c)) return 'modulo';
-  if(/PAGATO/.test(c) && /QUOTA/.test(c)) return 'pagamenti';
+  if(/QUOTA/.test(c) && /PAGATO|SOCIALE/.test(c)) return 'pagamenti';
   if(/TROTE/.test(c) && /PESO/.test(c)) return 'giudice';
   return '';
 }
@@ -4557,7 +4576,7 @@ function fotoControllo(){
   if(s.tipo==='modulo') return fotoControlloModulo();
   const griglia = fotoGriglia(s.ar);
   if(!griglia) return fotoSchermataScatto('Non trovo la tabella con i numeri di borsa: rifai la foto inquadrando tutto il foglio.');
-  s.righe = Object.values(griglia.righe).sort((a,b)=>a.n-b.n);
+  s.righe = Object.values(griglia.righe).sort((a,b)=>a.n-b.n); s.nuovo = !!griglia.col.nuovo;
   if(s.tipo==='giudice') fotoControlloGiudice(); else fotoControlloPagamenti();
 }
 function fotoConfermaDubbi(n, dubbi){
@@ -4610,7 +4629,72 @@ function fotoControlloGiudice(){
   }, 'Salva le pesate');
 }
 /* ---- foglio pagamenti ---- */
+// foglio dalla 1.10.0: sinistra QUOTA SOCIALE, destra QUOTA GARA.
+// Gara spuntata = ha pagato (con la quota sociale se gli manca). Solo sociale spuntata = paga solo l'iscrizione alla società.
+function fotoControlloPagamentiNuovo(){
+  const s = fotoS, g = gara(s.gid), righe = [];
+  s.righe.forEach(r=>{
+    const e = g.iscritti.find(x=>+x.borsa===r.n), ss = !!(r.pagato && r.pagato.sel), sg = !!(r.part && r.part.sel), nomeL = r.nome ? r.nome.testo : '';
+    if(!e && !ss && !sg && !nomeL) return;
+    const dubbi = [];
+    [r.pagato, r.part].forEach(v=>{ if(v && (v.conf<FOTO_DUBBIO_SPUNTA || v.lontano || v.doppio) && !dubbi.includes('Spunta incerta')) dubbi.push('Spunta incerta'); });
+    if(!r.pagato || !r.part) dubbi.push('Casella non trovata: guarda la foto');
+    if(r.stimata) dubbi.push('Controlla che la riga sia giusta');
+    if(nomeL && r.nome.conf<FOTO_DUBBIO_PAROLA) dubbi.push('Nome scritto incerto');
+    const ql = r.quota ? fotoQuotaLetta(r.quota.testo) : null;
+    if(e){
+      if(nomeL && fotoNomeDiverso(nomeL, entryName(e))) dubbi.push(`Sul foglio: ${nomeL}`);
+      const dov = dovuto(g, e).tot; if(ql!==null && Math.abs(ql-dov)>0.005) dubbi.push(`Quota letta ${r.quota.testo}, calcolata ${fmtDec2(dov)}`);
+      if(e.pagato && !sg) dubbi.push('In archivio la gara risulta pagata, sul foglio no');
+      if(quotaSocialeOk(g, e) && !ss && !e.pagato && !e.soloQuota) dubbi.push('La quota sociale risulta già pagata prima di questa gara');
+    } else {
+      dubbi.push('Borsa senza iscritto');
+      if(r.quota) dubbi.push(`Quota scritta: ${r.quota.testo}`);
+    }
+    righe.push({r, e, ss, sg, dubbi});
+  });
+  s.lista = righe;
+  const corpo = `${fotoAvvisoGara(g)}<p class="small" style="margin:0 0 6px">Gara: <b>${esc(g.nome)}</b> (${fmtDate(g.data)}). Correggi le caselle guardando la foto: si salvano così come sono qui. <b>Quota gara</b> = ha pagato la gara (con la quota sociale se gli manca); solo <b>Quota sociale</b> = paga soltanto l'iscrizione alla società. La quota in euro non si salva, la calcola il programma.</p>
+    <div class="fotoscorri"><table class="tbl"><thead><tr><th class="ctr">Borsa</th><th>Concorrente</th><th class="ctr">Quota<br>sociale</th><th class="ctr">Quota<br>gara</th></tr></thead>
+    <tbody onclick="fotoSegna(event)" onfocusin="fotoSegna(event)">${righe.map((x,i)=>
+      `<tr ${fotoAttr(x.dubbi, fotoPoliRiga(x.r))}><td class="ctr"><b>${x.r.n}</b></td>
+      <td>${x.e?esc(entryName(x.e)):fotoCellaSocio(g,i,x.r)}${fotoNota(x.dubbi)?`<div class="fotonota">${fotoNota(x.dubbi)}</div>`:''}</td>
+      <td class="ctr"><input type="checkbox" name="a${i}" ${x.ss||(x.e&&quotaSocialeOk(g, x.e))?'checked':''} aria-label="Quota sociale borsa ${x.r.n}"></td>
+      <td class="ctr"><input type="checkbox" name="b${i}" ${x.sg||(x.e&&x.e.pagato)?'checked':''} aria-label="Quota gara borsa ${x.r.n}"></td></tr>`).join('')}</tbody></table></div>`;
+  fotoCornice('Controlla il foglio pagamenti', corpo, d=>{
+    const scelte = [], usati = new Set(); let senzaSocio = 0;
+    for(let i=0;i<righe.length;i++){
+      const x = righe[i], soc = !!d['a'+i], gar = !!d['b'+i];
+      if(x.e){
+        // la quota sociale pagata prima di questa gara resta: da qui si tocca solo quella pagata a questa gara
+        const socOra = quotaSocialeOk(g, x.e);
+        if(gar===!!x.e.pagato && (gar || soc===socOra)) continue;
+        if(!gar && !x.e.pagato && !soc && socOra && !x.e.soloQuota) continue; // pagata prima: non si toglie da qui
+      } else {
+        if(!d['s'+i]){ if(soc||gar) senzaSocio++; continue; }
+        if(!fotoControllaLibera(i,d,usati,x.r.n)) return false;
+      }
+      scelte.push({i, x, soc, gar});
+    }
+    if(senzaSocio && !confirm(`${senzaSocio} righe con la spunta non hanno un socio scelto e non verranno salvate. Continuare?`)) return false;
+    if(!fotoConfermaDubbi(scelte.length, scelte.filter(y=>y.x.dubbi.length).length)) return false;
+    scelte.forEach(y=>{
+      const e = y.x.e || fotoIscrivi(g, y.x.r.n, y.i, d); if(!e) return;
+      if(y.gar){
+        if(e.soloQuota) impostaSoloQuota(g, e, false);
+        if(!e.pagato) impostaPagato(g, e, true);
+        e.assente = false; e.presente = true;
+      } else {
+        if(e.pagato) impostaPagato(g, e, false);
+        if(y.soc && !e.soloQuota) impostaSoloQuota(g, e, true);
+        else if(!y.soc && e.soloQuota) impostaSoloQuota(g, e, false);
+      }
+    });
+    save(); s.controllo = false; closeDlg(); render(); toast(`Salvate ${scelte.length} righe`);
+  }, 'Salva i pagamenti');
+}
 function fotoControlloPagamenti(){
+  if(fotoS.nuovo) return fotoControlloPagamentiNuovo();
   const s = fotoS, g = gara(s.gid), righe = [];
   s.righe.forEach(r=>{
     const e = g.iscritti.find(x=>+x.borsa===r.n), sp = !!(r.pagato && r.pagato.sel), sa = !!(r.part && r.part.sel), nomeL = r.nome ? r.nome.testo : '';

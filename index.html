@@ -604,7 +604,7 @@ html.iphone .kv dd{overflow-wrap:anywhere}
 /* ================= DATI ================= */
 // versione del programma (maggiore.minore.correzione), si vede in Archivio e regolamento.
 // Deve essere uguale a VERSIONE in sw.js ("garetrota-" + questo numero).
-const VERSIONE_APP = '1.11.0';
+const VERSIONE_APP = '1.11.1';
 const LS_KEY = 'gareTrota.dati.v1';
 // tablet (schermo da toccare): in pesatura si apre la tastiera con i numeri
 const TABLET = matchMedia('(pointer:coarse)').matches;
@@ -1899,8 +1899,8 @@ function htmlBusta(s, mitt, logo, cls){
   const righe = mitt.split('\n').map(x=>x.trim()).filter(Boolean);
   return `<div class="busta${cls ? ' ' + cls : ''}">
     <div class="bmitt">${logo ? `<img src="${logoUrl()}" alt="">` : ''}<div>${righe.map((r,i)=>`<div${i?'':' class="b1"'}>${markup(esc(r))}</div>`).join('')}</div></div>
-    <div class="bdest"><div class="b1">${[U(s.nome), U(s.cognome)].filter(Boolean).join(' ')}</div><div>${U(s.indirizzo)}</div>
-      <div>${U(s.cap)} ${U(s.citta)}${s.provincia ? ' (' + U(s.provincia) + ')' : ''}</div></div></div>`;
+    <div class="bdest"><div class="b1">${[U(s.nome), U(s.cognome)].filter(Boolean).join(' ')}</div>${U(s.indirizzo) ? `<div>${U(s.indirizzo)}</div>` : ''}
+      ${[U(s.cap), U(s.citta)].filter(Boolean).join(' ') ? `<div>${[U(s.cap), U(s.citta)].filter(Boolean).join(' ')}${U(s.provincia) ? ' (' + U(s.provincia) + ')' : ''}</div>` : ''}</div></div>`;
 }
 function openBuste(){
   const st = S.settings, soci = sociAttivi(), ok = soci.filter(indirizzoPostale), senza = soci.filter(s=>!indirizzoPostale(s));
@@ -1922,13 +1922,14 @@ function openBuste(){
 /* ---- buste dei fornitori e di chi ci ospita (120 x 176 mm): stesso mittente e stemma delle buste dei soci ---- */
 function openBusteFornitori(){
   const st = S.settings, l = (S.fornitori||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome));
-  const ok = l.filter(indirizzoPostale), senza = l.filter(x=>!indirizzoPostale(x)), esclusi = st.busteFornEsclusi || [];
+  // escono anche quelli senza indirizzo completo: sulla busta c'è quello che c'è (almeno il nome), nella lista sono in giallo
+  const ok = l, senza = l.filter(x=>!indirizzoPostale(x)), esclusi = st.busteFornEsclusi || [];
   if(!l.length){ alert('Non c\'è ancora nessun fornitore. Si aggiungono in Amministrazione, Vedi fornitori.'); return; }
   openDlg('Buste per i fornitori (120 x 176 mm)', `<label>Mittente (in alto a sinistra)<textarea name="mitt" style="min-height:70px" placeholder="A.P.S. 80&#10;Via ...&#10;CAP Città (PR)">${esc(busteMittente())}</textarea></label>
     <label class="chk" style="margin-top:6px"><input type="checkbox" name="logo" ${st.busteLogo === false ? '' : 'checked'}>&nbsp;Stemma accanto al mittente</label>
-    <p style="margin:12px 0 4px"><b>A chi</b> (${ok.length} con l'indirizzo) &nbsp;<a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=true);return false">tutti</a> · <a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=false);return false">nessuno</a></p>
-    <div class="addlist" style="max-height:220px">${ok.map(x=>`<label class="chk" style="display:flex"><input type="checkbox" class="fsel" value="${x.id}" ${esclusi.indexOf(x.id)<0?'checked':''}>&nbsp;${esc(x.nome)} <span class="muted small">&nbsp;${esc(x.citta)} · ${esc(tipoFornitore(x))}</span></label>`).join('')}</div>
-    ${senza.length ? `<p class="alert warn"><b>Senza indirizzo completo</b> (non escono): ${senza.map(x=>esc(x.nome)).join(', ')}. Si completano in Amministrazione, Vedi fornitori.</p>` : ''}
+    <p style="margin:12px 0 4px"><b>A chi</b> (${ok.length}) &nbsp;<a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=true);return false">tutti</a> · <a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=false);return false">nessuno</a></p>
+    <div class="addlist" style="max-height:220px">${ok.map(x=>`<label class="chk" style="display:flex;align-items:center;flex-wrap:wrap"><input type="checkbox" class="fsel" value="${x.id}" ${esclusi.indexOf(x.id)<0?'checked':''}>&nbsp;${esc(x.nome)} <span class="muted small">&nbsp;${[esc(x.citta||''), esc(tipoFornitore(x))].filter(Boolean).join(' · ')}</span>${indirizzoPostale(x) ? '' : '&nbsp;<span class="badge warn">indirizzo da completare</span>'}</label>`).join('')}</div>
+    ${senza.length ? `<p class="alert warn"><b>Senza indirizzo completo</b> (sulla busta esce solo quello che c'è, almeno il nome): ${senza.map(x=>esc(x.nome)).join(', ')}. Si completano in Amministrazione, Vedi fornitori.</p>` : ''}
     <p class="help">Una busta per ogni nome spuntato. Nella finestra di stampa scegli il formato della busta (176 x 120 mm o "personalizzato") e mettila come chiede la stampante. Prima prova con un nome solo. Il mittente è lo stesso delle buste dei soci. **testo** nel mittente = grassetto.</p>`, f=>{
       const scelti = [...document.querySelectorAll('#dlgForm .fsel:checked')].map(x=>x.value);
       if(!scelti.length){ alert('Spunta almeno un nome.'); return false; }

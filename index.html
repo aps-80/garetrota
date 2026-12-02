@@ -341,6 +341,10 @@ html.iphone .kv dd{overflow-wrap:anywhere}
   .busta .bmitt .b1{font-weight:700;font-size:10pt}
   .busta .bdest{position:absolute;left:118mm;top:55mm;width:103mm;font-size:12pt;line-height:1.4}
   .busta .bdest .b1{font-weight:700}
+  /* buste dei fornitori 120 x 176 mm: stesse regole, francobollo in alto a destra e 15 mm liberi sotto */
+  .busta.b176{width:176mm;height:120mm}
+  .busta.b176 .bmitt{width:80mm}
+  .busta.b176 .bdest{left:80mm;top:66mm;width:88mm}
   /* biglietti turni: A4 orizzontale = 4 strisce 74×210, ogni striscia 3 biglietti da 70 mm */
   .pagA4{width:297mm;height:209mm;display:flex;page-break-after:always;overflow:hidden}
   .pagstr{width:72mm;height:209mm;page-break-after:always;overflow:hidden}
@@ -600,7 +604,7 @@ html.iphone .kv dd{overflow-wrap:anywhere}
 /* ================= DATI ================= */
 // versione del programma (maggiore.minore.correzione), si vede in Archivio e regolamento.
 // Deve essere uguale a VERSIONE in sw.js ("garetrota-" + questo numero).
-const VERSIONE_APP = '1.10.0';
+const VERSIONE_APP = '1.11.0';
 const LS_KEY = 'gareTrota.dati.v1';
 // tablet (schermo da toccare): in pesatura si apre la tastiera con i numeri
 const TABLET = matchMedia('(pointer:coarse)').matches;
@@ -1889,12 +1893,13 @@ function busteMittente(){
   return [titoloSoc()].concat(String(st.moduloSede !== undefined ? st.moduloSede : MODULO_SEDE).split('\n')).map(x=>x.trim()).filter(Boolean).join('\n');
 }
 const indirizzoPostale = s => !!(String(s.indirizzo||'').trim() && String(s.cap||'').trim() && String(s.citta||'').trim());
-function htmlBusta(s, mitt, logo){
+// s = socio o fornitore (il fornitore non ha cognome); cls = 'b176' per le buste 120 x 176 dei fornitori
+function htmlBusta(s, mitt, logo, cls){
   const U = v => esc(String(v||'').trim().toUpperCase());
   const righe = mitt.split('\n').map(x=>x.trim()).filter(Boolean);
-  return `<div class="busta">
+  return `<div class="busta${cls ? ' ' + cls : ''}">
     <div class="bmitt">${logo ? `<img src="${logoUrl()}" alt="">` : ''}<div>${righe.map((r,i)=>`<div${i?'':' class="b1"'}>${markup(esc(r))}</div>`).join('')}</div></div>
-    <div class="bdest"><div class="b1">${U(s.nome)} ${U(s.cognome)}</div><div>${U(s.indirizzo)}</div>
+    <div class="bdest"><div class="b1">${[U(s.nome), U(s.cognome)].filter(Boolean).join(' ')}</div><div>${U(s.indirizzo)}</div>
       <div>${U(s.cap)} ${U(s.citta)}${s.provincia ? ' (' + U(s.provincia) + ')' : ''}</div></div></div>`;
 }
 function openBuste(){
@@ -1912,6 +1917,25 @@ function openBuste(){
       st.busteMittente = mitt; st.busteLogo = !!f.logo; st.busteEsclusi = ok.filter(s=>scelti.indexOf(s.id)<0).map(s=>s.id);
       save(); closeDlg();
       printRaw(`<style>@page{size:231mm 110mm;margin:0}</style><div class="buste">${ok.filter(s=>scelti.indexOf(s.id)>=0).map(s=>htmlBusta(s, mitt, !!f.logo)).join('')}</div>`);
+  }, '', 'Stampa le buste');
+}
+/* ---- buste dei fornitori e di chi ci ospita (120 x 176 mm): stesso mittente e stemma delle buste dei soci ---- */
+function openBusteFornitori(){
+  const st = S.settings, l = (S.fornitori||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome));
+  const ok = l.filter(indirizzoPostale), senza = l.filter(x=>!indirizzoPostale(x)), esclusi = st.busteFornEsclusi || [];
+  if(!l.length){ alert('Non c\'è ancora nessun fornitore. Si aggiungono in Amministrazione, Vedi fornitori.'); return; }
+  openDlg('Buste per i fornitori (120 x 176 mm)', `<label>Mittente (in alto a sinistra)<textarea name="mitt" style="min-height:70px" placeholder="A.P.S. 80&#10;Via ...&#10;CAP Città (PR)">${esc(busteMittente())}</textarea></label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" name="logo" ${st.busteLogo === false ? '' : 'checked'}>&nbsp;Stemma accanto al mittente</label>
+    <p style="margin:12px 0 4px"><b>A chi</b> (${ok.length} con l'indirizzo) &nbsp;<a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=true);return false">tutti</a> · <a href="#" onclick="document.querySelectorAll('#dlgForm .fsel').forEach(c=>c.checked=false);return false">nessuno</a></p>
+    <div class="addlist" style="max-height:220px">${ok.map(x=>`<label class="chk" style="display:flex"><input type="checkbox" class="fsel" value="${x.id}" ${esclusi.indexOf(x.id)<0?'checked':''}>&nbsp;${esc(x.nome)} <span class="muted small">&nbsp;${esc(x.citta)} · ${esc(tipoFornitore(x))}</span></label>`).join('')}</div>
+    ${senza.length ? `<p class="alert warn"><b>Senza indirizzo completo</b> (non escono): ${senza.map(x=>esc(x.nome)).join(', ')}. Si completano in Amministrazione, Vedi fornitori.</p>` : ''}
+    <p class="help">Una busta per ogni nome spuntato. Nella finestra di stampa scegli il formato della busta (176 x 120 mm o "personalizzato") e mettila come chiede la stampante. Prima prova con un nome solo. Il mittente è lo stesso delle buste dei soci. **testo** nel mittente = grassetto.</p>`, f=>{
+      const scelti = [...document.querySelectorAll('#dlgForm .fsel:checked')].map(x=>x.value);
+      if(!scelti.length){ alert('Spunta almeno un nome.'); return false; }
+      const mitt = String(f.mitt||'').trim();
+      st.busteMittente = mitt; st.busteLogo = !!f.logo; st.busteFornEsclusi = ok.filter(x=>scelti.indexOf(x.id)<0).map(x=>x.id);
+      save(); closeDlg();
+      printRaw(`<style>@page{size:176mm 120mm;margin:0}</style><div class="buste">${ok.filter(x=>scelti.indexOf(x.id)>=0).map(x=>htmlBusta(x, mitt, !!f.logo, 'b176')).join('')}</div>`);
   }, '', 'Stampa le buste');
 }
 const SALTO_PAGINA = '<div style="page-break-before:always"></div>';
@@ -3600,7 +3624,8 @@ function viewFineAnno(){
       ['st','stampa','Stampa i primi 10',`printRaw(htmlTop10(${y}))`,'stagione '+y],
       ['st','lettera','Lettera di auguri',"openAuguri()",'con il calendario '+(y+1)],
       ['st','lettera','Lettera ai fornitori',"openLetteraNatale('fornitori')",'auguri di Natale e grazie'],
-      ['st','lettera','Lettera a chi ci ospita',"openLetteraNatale('ospitanti')","grazie per l'ospitalità"]])}</div>`,
+      ['st','lettera','Lettera a chi ci ospita',"openLetteraNatale('ospitanti')","grazie per l'ospitalità"],
+      ['st','lettera','Buste per i fornitori',"openBusteFornitori()",'176 x 120 mm, anche chi ci ospita']])}</div>`,
     cena: () => boxTabellaCena(a),
     spese: () => boxSpeseCena(a),
     conti: () => boxContiCena(a)};
@@ -3903,6 +3928,7 @@ function viewStampe(){
         ['st','lettera','Lettera di auguri',"openAuguri()"],
         ['st','lettera','Lettera ai fornitori',"openLetteraNatale('fornitori')"],
         ['st','lettera','Lettera a chi ci ospita',"openLetteraNatale('ospitanti')"],
+        ['st','lettera','Buste fornitori',"openBusteFornitori()",'176 x 120 mm'],
         ['st','stampa','Foglio della cena',`printFoglioCena(stagioneFinita())`,'stagione ' + stagioneFinita()]])}</div>
   </div>
   <div class="card"><h3>Lotteria BINGOTROT</h3>
@@ -4052,6 +4078,7 @@ function viewAmministrazione(){
   if(amm.vista==='fornitori') return `<div class="toolbar"><h2>Amministrazione: fornitori</h2></div>
     ${menuSezione([['ind','indietro','Torna al bilancio',"amm.vista='bilancio';render()"],
       ['st','stampa','Stampa lista fornitori',"printFornitori()",'A4 orizzontale'],
+      ['st','lettera','Buste fornitori',"openBusteFornitori()",'176 x 120 mm'],
       ['fa','piu','Aggiungi fornitore',"editFornitore()",'o chi ci ospita']])}
     ${boxFornitori()}`;
   const y = amm.anno, b = bilancioStagione(y), ini = cassaManuale(y);
